@@ -18,6 +18,7 @@
     "vendor/",
     "docs/*.md",
     "README.md",
+    "CHANGELOG.md",
     "LICENSE"
   ],
   "scripts": {

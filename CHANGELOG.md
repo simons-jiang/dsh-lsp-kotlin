@@ -1,0 +1,23 @@
+# CHANGELOG
+
+## 0.0.1
+
+首个版本：面向 DSH 的只读 Kotlin 语言服务器，与 `dsh-lsp-java` 同构。
+
+- 四个语义操作：`textDocument/definition`、`references`、`implementation`、`hover`；
+  外加 `textDocument/documentSymbol` 文件大纲。
+- tree-sitter-kotlin（WASM）声明索引：class / interface / object / companion object /
+  enum class / data class / annotation class、主构造属性、次构造器、顶层函数与属性、
+  扩展函数、KDoc、import（含通配符与 `as` 别名）。
+- 解析层：局部变量/参数、成员、扩展接收者隐式成员、构造器调用、链式调用返回类型、
+  枚举项、companion 成员、简单的局部类型推断。
+- 引用：按名字缩小候选文件后逐个做真实解析，恒含声明；方法按 override 契约合并；
+  import 别名也计入。
+- 实现：接口/类 → 工作区子类型；接口方法 → override。
+- 索引放在工作区外（`<DSH_HOME>/lsp-data/dsh-lsp-kotlin/<workspaceId>/`），gzip 落盘，
+  暖启动命中缓存；工作区零写入。
+- 纯函数导出：`dsh-lsp-kotlin/symbols` 的 `symbolsOfSource` / `flatSymbolsOfSource` /
+  `documentSymbols` / `flatSymbols` / `prepareSymbols`，形状与 Java 版一致。
+- 内置 `demo/` Kotlin 小工程与 `node demo/run-demo.mjs` 自检脚本。
+- 30 项测试：解析、定义、悬停、引用、实现、文件大纲、stdio 协议 e2e、索引缓存、
+  配置与文件发现、工作区零写入、UTF-16 位置。

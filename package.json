@@ -1,0 +1,57 @@
+{
+  "name": "dsh-lsp-kotlin",
+  "version": "0.0.1",
+  "description": "Read-only Kotlin language server for DeepSeek Harness: definition, references, implementation and hover, with an index kept outside the workspace.",
+  "type": "module",
+  "bin": {
+    "dsh-lsp-kotlin": "bin/dsh-lsp-kotlin.mjs"
+  },
+  "exports": {
+    ".": "./src/main.mjs",
+    "./package.json": "./package.json",
+    "./symbols": "./src/symbols.mjs"
+  },
+  "files": [
+    "bin/",
+    "src/",
+    "demo/",
+    "vendor/",
+    "docs/*.md",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "start": "node ./bin/dsh-lsp-kotlin.mjs --stdio",
+    "test": "node --test",
+    "check": "node --check ./bin/dsh-lsp-kotlin.mjs && node --check ./src/main.mjs",
+    "spike": "node ./tools/ast-dump.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "keywords": [
+    "dsh",
+    "lsp",
+    "kotlin",
+    "language-server",
+    "read-only"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "vscode-languageserver": "^11.0.2",
+    "vscode-languageserver-textdocument": "^1.0.16",
+    "web-tree-sitter": "0.25.0"
+  },
+  "author": "simons-jiang",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/simons-jiang/dsh-lsp-kotlin.git"
+  },
+  "homepage": "https://github.com/simons-jiang/dsh-lsp-kotlin#readme",
+  "bugs": {
+    "url": "https://github.com/simons-jiang/dsh-lsp-kotlin/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

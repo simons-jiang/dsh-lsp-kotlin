@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 0.0.2
+
+- **从 npm 安装后 `node demo/run-demo.mjs` 找不到模块**：包里带了 demo，却漏了它依赖的 LSP 测试客户端；现在把 `test/helpers/lsp-client.mjs` 一并打包，装完即可跑通内置 demo。
+
 ## 0.0.1
 
 首个版本：面向 DSH 的只读 Kotlin 语言服务器，与 `dsh-lsp-java` 同构。

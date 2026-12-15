@@ -5,7 +5,7 @@
 1. 把服务器代码放到机器上（Node 包 / 源码目录）；
 2. 在 DSH profile 里让 `@deepseek-ai/dsh-lsp-stdio` 启动它。
 
-> 已发布到 npm：`npm install -g dsh-lsp-kotlin`（当前版本 0.0.1）。
+> 已发布到 npm：`npm install -g dsh-lsp-kotlin`（当前版本 0.0.2）。
 > 也可以按「源码」方式使用，或 `npm pack` 后离线安装。
 
 ## 0. 前提
@@ -40,7 +40,7 @@ SERVER="$(npm root -g)/dsh-lsp-kotlin/bin/dsh-lsp-kotlin.mjs"
 
 # 或从源码打包：
 npm pack
-npm install -g ./dsh-lsp-kotlin-0.0.1.tgz
+npm install -g ./dsh-lsp-kotlin-0.0.2.tgz
 ```
 
 Windows 上同理：用 `npm.cmd`，路径按 `npm root -g` 下 `dsh-lsp-kotlin/bin/dsh-lsp-kotlin.mjs` 拼。

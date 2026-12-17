@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 0.0.3
+
+- **切分支或改文件后，定义、引用、实现和悬停仍返回旧分支的行号**：现在每次语义查询前按 mtime + size 增量刷新；只重新解析新增或变化的 Kotlin 文件，删除的文件从索引移除，有变化才重建派生映射并落盘，没变只做 stat 扫描。
+
 ## 0.0.2
 
 - **从 npm 安装后 `node demo/run-demo.mjs` 找不到模块**：包里带了 demo，却漏了它依赖的 LSP 测试客户端；现在把 `test/helpers/lsp-client.mjs` 一并打包，装完即可跑通内置 demo。

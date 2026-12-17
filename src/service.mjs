@@ -4,7 +4,7 @@
 
 import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
-import { buildIndex, buildMaps } from './index/build.mjs'
+import { buildIndex, buildMaps, refreshIndex } from './index/build.mjs'
 import { loadIndex, saveIndex } from './index/store.mjs'
 import { ContextStore } from './resolve/context.mjs'
 import { symbolAt } from './resolve/symbol.mjs'
@@ -20,6 +20,7 @@ export function createService({ rootPath, rootUri, indexDir, config, documents }
   const contexts = new ContextStore({ rootPath, maxFileBytes: config.maxFileBytes })
   let index
   let ready
+  let refreshing
 
   async function warmUp() {
     if (rootPath === '' || indexDir === '') {
@@ -53,6 +54,37 @@ export function createService({ rootPath, rootUri, indexDir, config, documents }
     return contexts.getByUri(uri, undefined, documents)
   }
 
+  /**
+   * 查询前把索引与磁盘对齐。
+   *
+   * 切分支后文件 mtime 变了，但常驻进程里的索引不会自己更新：不刷新就会
+   * 继续返回旧分支的行号。并发请求共享一次刷新，未变化时只做 stat
+   * 扫描，不重建 maps / 不写盘。有变化时派生缓存也必须一起失效。
+   */
+  async function refreshFromDisk() {
+    if (rootPath === '' || index === undefined) return
+    if (refreshing !== undefined) return refreshing
+    refreshing = (async () => {
+      const result = await refreshIndex({ rootPath, index, config })
+      if (!result.changed) return
+      index.files = result.files
+      index.maps = result.maps
+      index.stats = { ...index.stats, ...result.stats }
+      delete index.supertypeCache
+      delete index.subtypeCache
+      logInfo(`refreshed index: ${result.stats.fileCount} Kotlin files (${result.stats.added} added, ${result.stats.updated} updated, ${result.stats.removed} removed)`)
+      try {
+        await saveIndex(indexDir, index)
+      } catch (error) {
+        // 刷新后的内存索引仍然可用；落盘失败不影响本次查询。
+        logInfo(`cannot save index: ${error instanceof Error ? error.message : String(error)}`)
+      }
+    })().finally(() => {
+      refreshing = undefined
+    })
+    return refreshing
+  }
+
   async function locate(uri, position) {
     const context = await contextFor(uri)
     if (context === undefined) return { context: undefined, symbol: undefined }
@@ -60,6 +92,7 @@ export function createService({ rootPath, rootUri, indexDir, config, documents }
   }
 
   async function definition(params) {
+    await refreshFromDisk()
     const { context, symbol } = await locate(params?.textDocument?.uri, params?.position)
     if (context === undefined || symbol === undefined) return null
     const locations = resolveDefinition(index, context, symbol, params.position)
@@ -67,12 +100,14 @@ export function createService({ rootPath, rootUri, indexDir, config, documents }
   }
 
   async function hover(params) {
+    await refreshFromDisk()
     const { context, symbol } = await locate(params?.textDocument?.uri, params?.position)
     if (context === undefined || symbol === undefined) return null
     return hoverAt(index, context, symbol, params.position) ?? null
   }
 
   async function references(params) {
+    await refreshFromDisk()
     const { context, symbol } = await locate(params?.textDocument?.uri, params?.position)
     if (context === undefined || symbol === undefined) return null
     const locations = await resolveReferences(index, context, symbol, params.position, contexts, {
@@ -83,6 +118,7 @@ export function createService({ rootPath, rootUri, indexDir, config, documents }
   }
 
   async function implementation(params) {
+    await refreshFromDisk()
     const { context, symbol } = await locate(params?.textDocument?.uri, params?.position)
     if (context === undefined || symbol === undefined) return null
     const locations = resolveImplementation(index, context, symbol, params.position)

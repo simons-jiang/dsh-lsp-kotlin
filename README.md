@@ -118,7 +118,8 @@ DSH ctx.lsp → dsh-lsp-stdio → node bin/dsh-lsp-kotlin.mjs --stdio
   functions, properties, names }`。位置直接取 tree-sitter 的 UTF-16 列。
 - **索引** `src/index/build.mjs`：`typesByFqn`、`typesByName`、`typesByPackage`、
   `filesByName`、`functionsByName`、`recordsByPackage`、`companionByOwner` 等映射；
-  按 mtime/size 增量缓存（本次会话），gzip 压缩落盘到工作区外。
+  每次语义查询前按 mtime/size 增量刷新（只解析新增/改动的文件，无变化只 stat），
+  gzip 压缩落盘到工作区外。
 - **解析层**：局部变量/参数 → 当前类型成员 → 扩展接收者 → 顶层函数/属性 → 类型；
   接收者类型来自声明、构造器、链式调用返回类型、属性类型与扩展函数。
 - **引用**：按名字缩小候选文件，再对每个候选出现做真实解析，只收解析回同一目标
@@ -135,7 +136,7 @@ npm test
 
 覆盖：解析（package/import/类/属性/枚举/扩展函数/UTF-16 列）、解析器（定义/hover/
 引用/实现/局部与参数/别名/override 契约/arity）、文件大纲、stdio 协议 e2e、
-索引缓存、工作区零写入、配置默认值与排除规则。当前 30 项全部通过。
+索引缓存、工作区零写入、配置默认值与排除规则。当前 32 项全部通过。
 
 ## 索引位置
 

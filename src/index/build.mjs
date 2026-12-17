@@ -147,3 +147,68 @@ export async function buildIndex({ rootPath, rootUri, config, onProgress }) {
     stats: { fileCount: Object.keys(files).length, parsed, failed, skipped, totalBytes },
   }
 }
+
+/**
+ * 把已有索引与磁盘对齐：只重读新增或 mtime/size 变化的 Kotlin 文件，
+ * 消失的文件从索引删除，有变化时重建派生映射。
+ *
+ * 切分支会改工作区文件但不会改常驻的索引对象；每次查询前调用这里，
+ * 避免仍用旧分支的行号返回定义和引用。无变化时不重建 maps，也不改写磁盘。
+ *
+ * @param {{ rootPath: string, index: { files?: Record<string, object>, maps?: object }, config: object }} options
+ * @returns {Promise<{
+ *   changed: boolean,
+ *   files: Record<string, object>,
+ *   maps: object,
+ *   stats: { fileCount: number, parsed: number, failed: number, skipped: number, added: number, updated: number, removed: number }
+ * }>}
+ */
+export async function refreshIndex({ rootPath, index, config }) {
+  const previous = index.files ?? {}
+  const files = {}
+  const absolutePaths = await listKotlinFiles(rootPath, config.excludes)
+  let parsed = 0
+  let failed = 0
+  let skipped = 0
+  let added = 0
+  let updated = 0
+
+  for (const absolutePath of absolutePaths) {
+    const filePath = toPosix(relative(rootPath, absolutePath))
+    const old = previous[filePath]
+    try {
+      const info = await stat(absolutePath)
+      if (info.size > config.maxFileBytes) {
+        skipped += 1
+        logWarn(`skip ${filePath}: ${info.size} bytes > maxFileBytes ${config.maxFileBytes}`)
+        continue
+      }
+      if (old !== undefined && old.mtimeMs === info.mtimeMs && old.size === info.size) {
+        files[filePath] = old
+        continue
+      }
+      const text = await readFile(absolutePath, 'utf8')
+      const record = await extractFile(text, filePath)
+      files[filePath] = { ...record, mtimeMs: info.mtimeMs, size: info.size }
+      parsed += 1
+      if (old === undefined) added += 1
+      else updated += 1
+    } catch (error) {
+      failed += 1
+      logError(`cannot index ${filePath}`, error)
+    }
+  }
+
+  let removed = 0
+  for (const filePath of Object.keys(previous)) {
+    if (files[filePath] === undefined) removed += 1
+  }
+  const changed = added > 0 || updated > 0 || removed > 0
+  const stats = { fileCount: Object.keys(files).length, parsed, failed, skipped, added, updated, removed }
+  return {
+    changed,
+    files: changed ? files : previous,
+    maps: changed ? buildMaps(files) : index.maps,
+    stats,
+  }
+}

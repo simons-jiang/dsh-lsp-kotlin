@@ -84,6 +84,11 @@ test('尾随 lambda 的调用按实际参数个数解析，链式调用的返回
   await expectDefinition('Features.kt', '.first { println(it) }.second()', 'second', 'Features.kt', 'fun second')
 })
 
+test('赋值左侧的属性访问也解析到属性声明', async () => {
+  await expectDefinition('Features.kt', 'order.title = "renamed"', 'title', 'Order.kt', 'var title')
+  await expectDefinition('Features.kt', 'val copy = order.title', 'title', 'Order.kt', 'var title')
+})
+
 test('扩展函数：调用与隐式接收者成员', async () => {
   await expectDefinition('Features.kt', 'order.describe()', 'describe', 'Features.kt', 'fun Order.describe')
   await expectDefinition('Features.kt', 'fun Order.describe', 'title', 'Order.kt', 'var title')

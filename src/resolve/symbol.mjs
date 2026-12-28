@@ -149,9 +149,12 @@ export function symbolAt(context, position) {
     if (parent.type === 'navigation_suffix') {
       const nav = parent.parent
       const suffixName = navigationName(parent)
-      if (sameNode(suffixName, node) && nav?.type === 'navigation_expression') {
+      // tree-sitter-kotlin 把赋值左侧的属性写成 `directly_assignable_expression`
+      // 而不是 `navigation_expression`；它同样是 `receiver.property` 的访问。
+      const assignable = nav?.type === 'directly_assignable_expression'
+      if (sameNode(suffixName, node) && (nav?.type === 'navigation_expression' || assignable)) {
         const receiver = nav.namedChildren[0]
-        if (nav.parent?.type === 'call_expression' && sameNode(nav.parent.namedChildren[0], nav)) {
+        if (!assignable && nav.parent?.type === 'call_expression' && sameNode(nav.parent.namedChildren[0], nav)) {
           return {
             name,
             node,

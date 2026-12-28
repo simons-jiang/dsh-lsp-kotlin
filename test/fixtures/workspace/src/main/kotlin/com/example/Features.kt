@@ -32,3 +32,8 @@ fun useCallback() {
     withCallback("b", { println(it) })
     val chained = Chain().first { println(it) }.second()
 }
+
+fun renameOrder(order: Order) {
+    order.title = "renamed"
+    val copy = order.title
+}

@@ -42,3 +42,30 @@ fun orderTitles(orders: List<Order>): List<String> = orders.map { it.title }
 
 fun pageTitles(page: com.baomidou.mybatisplus.extension.plugins.pagination.Page<Order>): List<String> =
     page.records.map { it.title }
+
+class Box {
+    var nested: Nested? = null
+    class Nested {
+        var label: String? = null
+    }
+}
+
+fun groupedOrderTitles(orders: List<Order>): List<String>? {
+    val grouped = orders.groupBy { it.title }
+    return grouped["x"]?.map { item -> item.title }
+}
+
+fun walkGroupedOrders(orders: List<Order>) {
+    val grouped = orders.groupBy { it.title }
+    grouped["x"]?.forEach { item ->
+        val name = item.title
+    }
+}
+
+fun useNestedApply(): Box {
+    val box = Box()
+    box.nested = Box.Nested().apply {
+        this.label = "nested"
+    }
+    return box
+}

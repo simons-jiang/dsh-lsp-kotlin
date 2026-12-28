@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 0.0.7
+
+- **集合 lambda 用显式形参（如 `orders.map { item -> item.title }`、`grouped["x"]?.forEach { item -> ... }`）时查不到定义、悬停和引用**：现在显式形参按集合元素类型解析，`mapIndexed` / `forEachIndexed` 等带下标的扩展也能区分 `index` 和元素；`groupBy`、`filter`、`sortedBy` 等标准库扩展的返回类型也能接上调用链。
+- **在 `apply` / `run` / `with` 的 lambda 里用 `this` 访问成员（如 `Box.Nested().apply { this.label = "nested" }`）时解析不到**：现在 `this` 指向作用域函数的接收者类型。
+- **通过外部类限定构造嵌套类（如 `Box.Nested()`）时查不到定义和悬停**：现在按外部类型下的嵌套类正确解析。
+
 ## 0.0.6
 
 - **在集合 lambda 里用隐式 `it`（如 `orders.map { it.title }`，或 MyBatis-Plus 分页 `page.records.map { it.title }`）查不到定义、悬停和引用**：现在 `it` 按集合元素类型解析，`Page` / `IPage` 的 `records` 等常用成员也能推断出类型。

@@ -251,7 +251,7 @@ export function localDeclarationAt(context, node, name, position) {
 
 /** 局部变量/字段声明的类型；没写类型时从初始化表达式推断。 */
 export function inferredTypeText(index, context, declarationNode, position, depth = 0) {
-  if (depth > 6) return ''
+  if (depth > 16) return ''
   if (declarationNode.type === 'property_declaration') {
     const explicit = propertyTypeOfNode(declarationNode)
     if (explicit !== '') return explicit
@@ -270,7 +270,7 @@ export function receiverDeclOf(index, receiverRef) {
   return typeDeclForTypeRef(index, receiverRef)
 }
 
-/** 隐式 `it` 是元素本身的常用集合扩展。 */
+/** lambda 形参是元素本身的常用集合扩展。 */
 const ELEMENT_IT_METHODS = new Set([
   'map', 'mapNotNull', 'filter', 'filterNot', 'forEach', 'onEach', 'find', 'findLast',
   'firstOrNull', 'lastOrNull', 'singleOrNull', 'any', 'all', 'none', 'count', 'sumOf',
@@ -279,8 +279,23 @@ const ELEMENT_IT_METHODS = new Set([
   'takeWhile', 'dropWhile', 'indexOfFirst', 'indexOfLast', 'filterNotNull',
 ])
 
-/** 隐式 `it` 是接收者自身的作用域函数。 */
+/** 带下标的集合扩展：lambda 形参是 (index, element)。 */
+const INDEXED_ELEMENT_METHODS = new Set([
+  'mapIndexed', 'mapIndexedNotNull', 'forEachIndexed', 'filterIndexed', 'filterIndexedTo',
+  'onEachIndexed', 'flatMapIndexed',
+])
+
+/** lambda 形参是接收者自身的作用域函数。 */
 const RECEIVER_IT_METHODS = new Set(['let', 'also', 'takeIf', 'takeUnless'])
+
+/** lambda 的 `this` 是接收者的作用域函数。 */
+const RECEIVER_THIS_METHODS = new Set(['apply', 'run', 'with'])
+
+/** 标准库集合类型的简单名。 */
+const COLLECTION_TYPES = new Set([
+  'List', 'MutableList', 'ArrayList', 'Collection', 'MutableCollection', 'Iterable',
+  'Sequence', 'Array', 'Set', 'MutableSet', 'HashSet',
+])
 
 /** 已知的外部泛型容器成员；Kotlin LSP 不索引外部 jar，只补常用的几个。 */
 function externalMemberType(receiverRef, memberName) {
@@ -297,30 +312,76 @@ function externalMemberType(receiverRef, memberName) {
   return undefined
 }
 
-/** 包含 `node` 的隐式 `it` lambda 及其调用表达式；显式参数或 `apply` 等跳过。 */
-function enclosingItLambda(node) {
+/**
+ * 一个 lambda 的调用信息：函数名、接收者表达式和显式形参名。
+ *
+ * 隐式 `it` 只在没有显式形参时有效；`apply` 等带 receiver 的 lambda 由
+ * `this` 解析，`with(obj) { ... }` 的接收者是第一个实参。
+ */
+function lambdaCallInfo(lambda) {
+  const paramsNode = lambda.namedChildren.find((child) => child.type === 'lambda_parameters')
+  const params = paramsNode === undefined
+    ? []
+    : paramsNode.descendantsOfType('simple_identifier').map((node) => node.text)
+  let up = lambda.parent
+  if (up?.type === 'annotated_lambda') up = up.parent
+  if (up?.type === 'call_suffix') up = up.parent
+  if (up?.type !== 'call_expression') return undefined
+  const callee = up.namedChildren[0]
+  let name = ''
+  let receiver
+  if (callee?.type === 'simple_identifier') {
+    name = callee.text
+    if (name === 'with') {
+      const suffix = up.namedChildren.find((child) => child.type === 'call_suffix')
+      const valueArguments = suffix?.namedChildren.find((child) => child.type === 'value_arguments')
+      const first = valueArguments?.namedChildren.find((child) => child.type === 'value_argument')
+      receiver = first?.namedChildren[0]
+    }
+  } else if (callee?.type === 'navigation_expression') {
+    const suffixes = callee.namedChildren.filter((child) => child.type === 'navigation_suffix')
+    const last = suffixes[suffixes.length - 1]
+    name = last?.namedChildren.find((child) => child.type === 'simple_identifier')?.text ?? ''
+    receiver = callee.namedChildren[0]
+  }
+  if (name === '') return undefined
+  return { name, receiver, params }
+}
+
+/** lambda 形参（含隐式 `it`）的类型：集合扩展取元素，作用域函数取接收者。 */
+function lambdaParameterTypeRef(index, context, node, name, position, depth) {
   let current = node
   while (current !== null && current !== undefined) {
     if (current.type === 'lambda_literal') {
-      const explicit = current.namedChildren.some((child) => child.type === 'lambda_parameters')
-      let up = current.parent
-      if (up?.type === 'annotated_lambda') up = up.parent
-      if (up?.type === 'call_suffix') up = up.parent
-      const call = up?.type === 'call_expression' ? up : undefined
-      if (!explicit && call !== undefined) {
-        const callee = call.namedChildren[0]
-        let name = ''
-        let receiver
-        if (callee?.type === 'simple_identifier') {
-          name = callee.text
-        } else if (callee?.type === 'navigation_expression') {
-          const suffixes = callee.namedChildren.filter((child) => child.type === 'navigation_suffix')
-          const last = suffixes[suffixes.length - 1]
-          name = last?.namedChildren.find((child) => child.type === 'simple_identifier')?.text ?? ''
-          receiver = callee.namedChildren[0]
-        }
-        if (receiver !== undefined && (ELEMENT_IT_METHODS.has(name) || RECEIVER_IT_METHODS.has(name))) {
-          return { name, receiver }
+      const info = lambdaCallInfo(current)
+      if (info !== undefined) {
+        const implicit = info.params.length === 0 && name === 'it'
+        const explicitIndex = info.params.indexOf(name)
+        const recognized = ELEMENT_IT_METHODS.has(info.name)
+          || INDEXED_ELEMENT_METHODS.has(info.name)
+          || RECEIVER_IT_METHODS.has(info.name)
+        if (recognized && (implicit || explicitIndex >= 0) && info.receiver !== undefined) {
+          if (implicit && (INDEXED_ELEMENT_METHODS.has(info.name) || RECEIVER_THIS_METHODS.has(info.name))) {
+            current = current.parent
+            continue
+          }
+          const receiverRef = receiverTypeRef(index, context, info.receiver, position, depth + 1)
+          if (receiverRef === undefined) return undefined
+          if (RECEIVER_IT_METHODS.has(info.name)) {
+            if (explicitIndex > 0) return undefined
+            return { text: receiverRef.text, context: receiverRef.context, isType: false }
+          }
+          if (INDEXED_ELEMENT_METHODS.has(info.name)) {
+            if (explicitIndex === 0) return { text: 'Int', context: receiverRef.context, isType: false }
+            if (explicitIndex !== 1) return undefined
+          } else if (!implicit && explicitIndex !== 0) {
+            return undefined
+          }
+          const base = simpleTypeName(receiverRef.text)
+          if (base === 'Map' || base === 'MutableMap' || base === 'HashMap') return undefined
+          const args = typeArguments(receiverRef.text)
+          if (args.length === 0) return undefined
+          return { text: args[0], context: receiverRef.context, isType: false }
         }
       }
     }
@@ -329,20 +390,42 @@ function enclosingItLambda(node) {
   return undefined
 }
 
-/** 隐式 `it` 的类型：集合扩展取元素类型，作用域函数取接收者本身。 */
-function implicitItType(index, context, node, position, depth) {
-  const info = enclosingItLambda(node)
-  if (info === undefined) return undefined
-  const receiverRef = receiverTypeRef(index, context, info.receiver, position, depth + 1)
-  if (receiverRef === undefined) return undefined
-  if (RECEIVER_IT_METHODS.has(info.name)) {
-    return { text: receiverRef.text, context: receiverRef.context, isType: false }
+/** `this` 在 `apply` / `run` / `with` lambda 里指的是接收者，不是外层类。 */
+function lambdaReceiverTypeRef(index, context, node, position, depth) {
+  let current = node
+  while (current !== null && current !== undefined) {
+    if (current.type === 'lambda_literal') {
+      const info = lambdaCallInfo(current)
+      if (info !== undefined && RECEIVER_THIS_METHODS.has(info.name) && info.receiver !== undefined) {
+        const receiverRef = receiverTypeRef(index, context, info.receiver, position, depth + 1)
+        if (receiverRef === undefined) return undefined
+        return { text: receiverRef.text, context: receiverRef.context, isType: false }
+      }
+    }
+    current = current.parent
   }
+  return undefined
+}
+
+/** 标准库集合扩展的返回类型（workplace 类自己的同名扩展优先）。 */
+function collectionCallResultType(index, context, receiverExpr, name, position, depth) {
+  const receiverRef = receiverTypeRef(index, context, receiverExpr, position, depth + 1)
+  if (receiverRef === undefined) return undefined
   const base = simpleTypeName(receiverRef.text)
-  if (base === 'Map' || base === 'MutableMap' || base === 'HashMap') return undefined
   const args = typeArguments(receiverRef.text)
-  if (args.length === 0) return undefined
-  return { text: args[0], context: receiverRef.context, isType: false }
+  if (!COLLECTION_TYPES.has(base) || args.length === 0) return undefined
+  const element = args[0]
+  const result = (text) => ({ text, context: receiverRef.context, isType: false })
+  if (name === 'groupBy') return result(`Map<Any?, List<${element}>>`)
+  if (name === 'associateBy') return result(`Map<Any?, ${element}>`)
+  if (name === 'toList') return result(`List<${element}>`)
+  if (name === 'toMutableList') return result(`MutableList<${element}>`)
+  if (name === 'toSet') return result(`Set<${element}>`)
+  if (name === 'toMutableSet') return result(`MutableSet<${element}>`)
+  if (['filter', 'filterNot', 'sortedBy', 'sortedByDescending', 'distinctBy', 'takeWhile', 'dropWhile', 'onEach', 'reversed', 'shuffled', 'take', 'drop', 'subList'].includes(name)) {
+    return result(receiverRef.text)
+  }
+  return undefined
 }
 
 /**
@@ -351,7 +434,7 @@ function implicitItType(index, context, node, position, depth) {
  * `isType` 表示这个引用是类/对象名，而不是某个实例。
  */
 export function receiverTypeRef(index, context, expression, position, depth = 0) {
-  if (expression === undefined || expression === null || depth > 6) return undefined
+  if (expression === undefined || expression === null || depth > 16) return undefined
   switch (expression.type) {
     case 'simple_identifier': {
       const name = expression.text
@@ -365,10 +448,8 @@ export function receiverTypeRef(index, context, expression, position, depth = 0)
         if (text === '') return undefined
         return { text, context, isType: false }
       }
-      if (name === 'it') {
-        const implicit = implicitItType(index, context, expression, position, depth + 1)
-        if (implicit !== undefined) return implicit
-      }
+      const lambdaParam = lambdaParameterTypeRef(index, context, expression, name, position, depth + 1)
+      if (lambdaParam !== undefined) return lambdaParam
       const ownerFqn = context.enclosingTypeFqn(expression)
       const owner = ownerFqn === '' ? undefined : (context.typeByFqn(ownerFqn) ?? typeDeclOf(index, ownerFqn))
       if (owner !== undefined) {
@@ -398,6 +479,8 @@ export function receiverTypeRef(index, context, expression, position, depth = 0)
       return undefined
     }
     case 'this_expression': {
+      const lambdaReceiver = lambdaReceiverTypeRef(index, context, expression, position, depth + 1)
+      if (lambdaReceiver !== undefined) return lambdaReceiver
       const fqn = context.enclosingTypeFqn(expression)
       return fqn === '' ? undefined : { text: fqn, context, isType: true }
     }
@@ -458,7 +541,10 @@ export function receiverTypeRef(index, context, expression, position, depth = 0)
       if (name === '') return undefined
       const targets = resolveCallTargets(index, context, { name, receiver, argCount }, position, depth + 1)
       const first = targets[0]
-      if (first === undefined) return undefined
+      if (first === undefined) {
+        if (receiver === undefined) return undefined
+        return collectionCallResultType(index, context, receiver, name, position, depth + 1)
+      }
       if (first.kind === 'type') return { text: first.type.fqn, context, isType: true }
       if (first.kind === 'member') {
         return first.member.type === '' ? undefined : { text: first.member.type, context: contextForType(index, first.type), isType: false }
@@ -606,12 +692,17 @@ function extensionFunctionTargets(index, receiverRef, name, arity) {
  * @returns target 数组，与 resolveTargets 同一形状。
  */
 export function resolveCallTargets(index, context, symbol, position, depth = 0) {
-  if (depth > 6) return []
+  if (depth > 16) return []
   const name = symbol.name
   const arity = symbol.argCount
 
   if (symbol.receiver !== undefined) {
     const receiverRef = receiverTypeRef(index, context, symbol.receiver, position, depth + 1)
+    if (receiverRef?.isType === true) {
+      // 嵌套类构造器：`Outer.Inner()` 的接收者是 Outer 类型，不是它的成员函数。
+      const nested = resolveTypeCandidates(index, context, `${receiverRef.text}.${name}`)
+      if (nested.length > 0) return nested.map((type) => ({ kind: 'type', type, constructor: true }))
+    }
     const receiverDecl = receiverRef === undefined ? undefined : typeDeclForTypeRef(index, receiverRef)
     if (receiverDecl !== undefined) {
       const members = findFunctions(index, receiverDecl, name, arity)

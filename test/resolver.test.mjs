@@ -94,6 +94,12 @@ test('lambda 的隐式 it 按集合元素类型解析（含 Page.records）', as
   await expectDefinition('Features.kt', 'page.records.map { it.title }', 'title', 'Order.kt', 'var title')
 })
 
+test('lambda 显式形参、groupBy 的 Map 值类型与 apply 的 this 接收者', async () => {
+  await expectDefinition('Features.kt', 'grouped["x"]?.map { item -> item.title }', 'title', 'Order.kt', 'var title')
+  await expectDefinition('Features.kt', 'val name = item.title', 'title', 'Order.kt', 'var title')
+  await expectDefinition('Features.kt', 'this.label = "nested"', 'label', 'Features.kt', 'var label')
+})
+
 test('扩展函数：调用与隐式接收者成员', async () => {
   await expectDefinition('Features.kt', 'order.describe()', 'describe', 'Features.kt', 'fun Order.describe')
   await expectDefinition('Features.kt', 'fun Order.describe', 'title', 'Order.kt', 'var title')

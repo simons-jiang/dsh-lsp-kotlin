@@ -20,6 +20,7 @@ import {
   isSubtype,
   lightContext,
   resolveTypeName,
+  simpleTypeName,
   subtypeClosure,
   supertypesOf,
   typeArguments,
@@ -269,6 +270,81 @@ export function receiverDeclOf(index, receiverRef) {
   return typeDeclForTypeRef(index, receiverRef)
 }
 
+/** 隐式 `it` 是元素本身的常用集合扩展。 */
+const ELEMENT_IT_METHODS = new Set([
+  'map', 'mapNotNull', 'filter', 'filterNot', 'forEach', 'onEach', 'find', 'findLast',
+  'firstOrNull', 'lastOrNull', 'singleOrNull', 'any', 'all', 'none', 'count', 'sumOf',
+  'maxByOrNull', 'minByOrNull', 'sortedBy', 'sortedByDescending', 'distinctBy', 'groupBy',
+  'associateBy', 'associate', 'associateWith', 'flatMap', 'groupingBy', 'partition',
+  'takeWhile', 'dropWhile', 'indexOfFirst', 'indexOfLast', 'filterNotNull',
+])
+
+/** 隐式 `it` 是接收者自身的作用域函数。 */
+const RECEIVER_IT_METHODS = new Set(['let', 'also', 'takeIf', 'takeUnless'])
+
+/** 已知的外部泛型容器成员；Kotlin LSP 不索引外部 jar，只补常用的几个。 */
+function externalMemberType(receiverRef, memberName) {
+  if (receiverRef?.isType === true) return undefined
+  const text = receiverRef?.text ?? ''
+  const base = simpleTypeName(text)
+  const args = typeArguments(text)
+  if ((base === 'Page' || base === 'IPage') && args.length === 1) {
+    if (memberName === 'records') return { text: `List<${args[0]}>`, context: receiverRef.context, isType: false }
+    if (memberName === 'total' || memberName === 'size' || memberName === 'current' || memberName === 'pages') {
+      return { text: 'Long', context: receiverRef.context, isType: false }
+    }
+  }
+  return undefined
+}
+
+/** 包含 `node` 的隐式 `it` lambda 及其调用表达式；显式参数或 `apply` 等跳过。 */
+function enclosingItLambda(node) {
+  let current = node
+  while (current !== null && current !== undefined) {
+    if (current.type === 'lambda_literal') {
+      const explicit = current.namedChildren.some((child) => child.type === 'lambda_parameters')
+      let up = current.parent
+      if (up?.type === 'annotated_lambda') up = up.parent
+      if (up?.type === 'call_suffix') up = up.parent
+      const call = up?.type === 'call_expression' ? up : undefined
+      if (!explicit && call !== undefined) {
+        const callee = call.namedChildren[0]
+        let name = ''
+        let receiver
+        if (callee?.type === 'simple_identifier') {
+          name = callee.text
+        } else if (callee?.type === 'navigation_expression') {
+          const suffixes = callee.namedChildren.filter((child) => child.type === 'navigation_suffix')
+          const last = suffixes[suffixes.length - 1]
+          name = last?.namedChildren.find((child) => child.type === 'simple_identifier')?.text ?? ''
+          receiver = callee.namedChildren[0]
+        }
+        if (receiver !== undefined && (ELEMENT_IT_METHODS.has(name) || RECEIVER_IT_METHODS.has(name))) {
+          return { name, receiver }
+        }
+      }
+    }
+    current = current.parent
+  }
+  return undefined
+}
+
+/** 隐式 `it` 的类型：集合扩展取元素类型，作用域函数取接收者本身。 */
+function implicitItType(index, context, node, position, depth) {
+  const info = enclosingItLambda(node)
+  if (info === undefined) return undefined
+  const receiverRef = receiverTypeRef(index, context, info.receiver, position, depth + 1)
+  if (receiverRef === undefined) return undefined
+  if (RECEIVER_IT_METHODS.has(info.name)) {
+    return { text: receiverRef.text, context: receiverRef.context, isType: false }
+  }
+  const base = simpleTypeName(receiverRef.text)
+  if (base === 'Map' || base === 'MutableMap' || base === 'HashMap') return undefined
+  const args = typeArguments(receiverRef.text)
+  if (args.length === 0) return undefined
+  return { text: args[0], context: receiverRef.context, isType: false }
+}
+
 /**
  * 表达式 → 接收者类型引用；解析不出来返回 undefined。
  *
@@ -288,6 +364,10 @@ export function receiverTypeRef(index, context, expression, position, depth = 0)
         }
         if (text === '') return undefined
         return { text, context, isType: false }
+      }
+      if (name === 'it') {
+        const implicit = implicitItType(index, context, expression, position, depth + 1)
+        if (implicit !== undefined) return implicit
       }
       const ownerFqn = context.enclosingTypeFqn(expression)
       const owner = ownerFqn === '' ? undefined : (context.typeByFqn(ownerFqn) ?? typeDeclOf(index, ownerFqn))
@@ -337,7 +417,7 @@ export function receiverTypeRef(index, context, expression, position, depth = 0)
       const receiverRef = receiverTypeRef(index, context, receiverExpr, position, depth + 1)
       if (receiverRef === undefined) return undefined
       const receiverDecl = typeDeclForTypeRef(index, receiverRef)
-      if (receiverDecl === undefined) return undefined
+      if (receiverDecl === undefined) return externalMemberType(receiverRef, memberName)
       if (receiverRef.isType === true) {
         const nested = index.maps.typesByFqn.get(`${receiverDecl.fqn}.${memberName}`)?.[0]
         if (nested !== undefined) return { text: nested.fqn, context, isType: true }

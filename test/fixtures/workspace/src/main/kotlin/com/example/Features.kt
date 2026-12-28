@@ -37,3 +37,8 @@ fun renameOrder(order: Order) {
     order.title = "renamed"
     val copy = order.title
 }
+
+fun orderTitles(orders: List<Order>): List<String> = orders.map { it.title }
+
+fun pageTitles(page: com.baomidou.mybatisplus.extension.plugins.pagination.Page<Order>): List<String> =
+    page.records.map { it.title }

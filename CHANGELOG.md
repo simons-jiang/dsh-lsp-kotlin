@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 0.0.6
+
+- **在集合 lambda 里用隐式 `it`（如 `orders.map { it.title }`，或 MyBatis-Plus 分页 `page.records.map { it.title }`）查不到定义、悬停和引用**：现在 `it` 按集合元素类型解析，`Page` / `IPage` 的 `records` 等常用成员也能推断出类型。
+
 ## 0.0.5
 
 - **给属性赋值（如 `order.title = "renamed"`）时查不到定义、悬停和引用**：现在赋值左侧的属性访问和右侧读取一样，都能解析到属性声明。

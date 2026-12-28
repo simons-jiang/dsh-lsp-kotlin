@@ -89,6 +89,11 @@ test('赋值左侧的属性访问也解析到属性声明', async () => {
   await expectDefinition('Features.kt', 'val copy = order.title', 'title', 'Order.kt', 'var title')
 })
 
+test('lambda 的隐式 it 按集合元素类型解析（含 Page.records）', async () => {
+  await expectDefinition('Features.kt', 'orders.map { it.title }', 'title', 'Order.kt', 'var title')
+  await expectDefinition('Features.kt', 'page.records.map { it.title }', 'title', 'Order.kt', 'var title')
+})
+
 test('扩展函数：调用与隐式接收者成员', async () => {
   await expectDefinition('Features.kt', 'order.describe()', 'describe', 'Features.kt', 'fun Order.describe')
   await expectDefinition('Features.kt', 'fun Order.describe', 'title', 'Order.kt', 'var title')

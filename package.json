@@ -1,6 +1,6 @@
 {
   "name": "dsh-lsp-kotlin",
-  "version": "0.0.5",
+  "version": "0.0.6",
   "description": "Read-only Kotlin language server for DeepSeek Harness: definition, references, implementation and hover, with an index kept outside the workspace.",
   "type": "module",
   "bin": {

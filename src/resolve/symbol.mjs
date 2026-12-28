@@ -32,14 +32,40 @@ function isPropertyName(node) {
     && node.parent.parent?.type === 'property_declaration'
 }
 
-/** call_suffix 里的实参个数。 */
-function argumentCountOf(callExpression) {
-  if (callExpression === null || callExpression === undefined) return 0
-  const suffix = callExpression.namedChildren.find((child) => child.type === 'call_suffix')
+/**
+ * call_suffix 里的尾随 lambda 个数。
+ *
+ * `foo("a") { ... }` 在 tree-sitter-kotlin 里是两层 call_expression：内层
+ * 只有 `("a")`，尾随 lambda 挂在外层的 call_suffix 上；`foo { ... }` 则
+ * 直接挂在自己的 call_suffix 上。两层都要数，否则实参个数会少一个。
+ */
+function suffixLambdaCount(suffix) {
   if (suffix === undefined) return 0
-  const valueArguments = suffix.namedChildren.find((child) => child.type === 'value_arguments')
-  if (valueArguments === undefined) return 0
-  return valueArguments.namedChildren.filter((child) => child.type === 'value_argument').length
+  return suffix.namedChildren.filter((child) => child.type === 'annotated_lambda' || child.type === 'lambda_literal').length
+}
+
+/** call_suffix 里的实参个数：括号里的实参加上调用链外层的尾随 lambda。 */
+export function argumentCountOf(callExpression) {
+  if (callExpression === null || callExpression === undefined) return 0
+  let count = 0
+  let current = callExpression
+  for (let depth = 0; depth < 8; depth += 1) {
+    const suffix = current.namedChildren.find((child) => child.type === 'call_suffix')
+    if (suffix !== undefined) {
+      const valueArguments = suffix.namedChildren.find((child) => child.type === 'value_arguments')
+      // 外层再带 `(...)` 是另一次 invoke 调用（比如 `foo()("a")`），不是当前
+      // 函数的括号实参；只有只带尾随 lambda 的外层才属于同一次调用。
+      if (depth > 0 && valueArguments !== undefined) break
+      if (valueArguments !== undefined) {
+        count += valueArguments.namedChildren.filter((child) => child.type === 'value_argument').length
+      }
+      count += suffixLambdaCount(suffix)
+    }
+    const parent = current.parent
+    if (parent === null || parent === undefined || parent.type !== 'call_expression' || !sameNode(parent.namedChildren[0], current)) break
+    current = parent
+  }
+  return count
 }
 
 /** `navigation_suffix` 的名字节点。 */

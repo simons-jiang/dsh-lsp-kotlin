@@ -77,6 +77,13 @@ test('构造器、属性、枚举项、伴生对象函数与对象调用', async
   await expectDefinition('Features.kt', 'topHelper()', 'topHelper', 'util/Helper.kt', 'fun topHelper')
 })
 
+test('尾随 lambda 的调用按实际参数个数解析，链式调用的返回类型也能接上', async () => {
+  await expectDefinition('Features.kt', 'withCallback("a") { println(it) }', 'withCallback', 'Features.kt', 'fun withCallback')
+  await expectDefinition('Features.kt', 'withCallback("b", { println(it) })', 'withCallback', 'Features.kt', 'fun withCallback')
+  await expectDefinition('Features.kt', 'Chain().first { println(it) }', 'first', 'Features.kt', 'fun first')
+  await expectDefinition('Features.kt', '.first { println(it) }.second()', 'second', 'Features.kt', 'fun second')
+})
+
 test('扩展函数：调用与隐式接收者成员', async () => {
   await expectDefinition('Features.kt', 'order.describe()', 'describe', 'Features.kt', 'fun Order.describe')
   await expectDefinition('Features.kt', 'fun Order.describe', 'title', 'Order.kt', 'var title')

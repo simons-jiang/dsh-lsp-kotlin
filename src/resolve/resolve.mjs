@@ -24,7 +24,7 @@ import {
   supertypesOf,
   typeArguments,
 } from './types.mjs'
-import { symbolAt } from './symbol.mjs'
+import { argumentCountOf, symbolAt } from './symbol.mjs'
 
 /** FQN → 第一个类型声明。 */
 function typeDeclOf(index, fqn) {
@@ -364,9 +364,7 @@ export function receiverTypeRef(index, context, expression, position, depth = 0)
     case 'call_expression': {
       const callee = expression.namedChildren[0]
       if (callee === undefined) return undefined
-      const suffix = expression.namedChildren.find((child) => child.type === 'call_suffix')
-      const valueArguments = suffix?.namedChildren.find((child) => child.type === 'value_arguments')
-      const argCount = valueArguments?.namedChildren.filter((child) => child.type === 'value_argument').length ?? 0
+      const argCount = argumentCountOf(expression)
       let name = ''
       let receiver
       if (callee.type === 'simple_identifier') {

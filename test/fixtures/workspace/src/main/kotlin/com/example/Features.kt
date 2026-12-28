@@ -17,3 +17,18 @@ fun use() {
     val tagged = Helper.tag(description)
     val helperName = topHelper()
 }
+
+class Chain {
+    fun first(block: (Int) -> Unit): Chain = this
+    fun second(): String = ""
+}
+
+fun withCallback(value: String, block: (String) -> Unit) {
+    block(value)
+}
+
+fun useCallback() {
+    withCallback("a") { println(it) }
+    withCallback("b", { println(it) })
+    val chained = Chain().first { println(it) }.second()
+}
